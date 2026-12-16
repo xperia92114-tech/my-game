@@ -1208,11 +1208,16 @@ function loop() {
   if (netRole !== 'client') {
     update();
   } else {
+    // Клиент сам плавно двигает своего стикмена без задержки сети
+    p2.x += (p2.joyX || 0) * 5;
+    p2.y += (p2.joyY || 0) * 5;
     if (p1.tx !== undefined) {
-      p1.x += (p1.tx - p1.x) * 0.25;
-      p1.y += (p1.ty - p1.y) * 0.25;
-      p2.x += (p2.tx - p2.x) * 0.25;
-      p2.y += (p2.ty - p2.y) * 0.25;
+      p1.x += (p1.tx - p1.x) * 0.3;
+      p1.y += (p1.ty - p1.y) * 0.3;
+    }
+    if (p2.tx !== undefined) {
+      p2.x += (p2.tx - p2.x) * 0.2;
+      p2.y += (p2.ty - p2.y) * 0.2;
     }
   }
   draw();
