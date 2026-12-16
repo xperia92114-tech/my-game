@@ -1203,10 +1203,14 @@ function draw() {
     ctx.restore();
 }
 
+
 function loop() {
+  if (netRole !== 'client') {
     update();
-    draw();
-    requestAnimationFrame(loop);
+  }
+  draw();
+  requestAnimationFrame(loop);
+
 }
 
 // Мультитач джойстики
@@ -1401,30 +1405,37 @@ function launchOnline(role) {
 }
 
 // Синхронизация 30 раз в секунду поверх вашей физики
+let lastInHash = '';
 setInterval(() => {
   if (!netReady || !mqttClient) return;
   const now = performance.now();
-  if (netRole === 'host' && now - lastStateSent >= 40) {
+
+  if (netRole === 'host' && now - lastStateSent >= 50) {
     lastStateSent = now;
     const pack = pl => ({
-      rx: +(pl.x / canvas.width).toFixed(4),
-      ry: +(pl.y / canvas.height).toFixed(4),
+      rx: +(pl.x / canvas.width).toFixed(3),
+      ry: +(pl.y / canvas.height).toFixed(3),
       hp: pl.hp, f: pl.facing, b: pl.blocking ? 1 : 0, at: pl.atkTimer || 0
     });
     mqttClient.publish(roomTopic + '/st', JSON.stringify({
       p1: pack(p1), p2: pack(p2),
       s1: document.getElementById('s1').textContent,
       s2: document.getElementById('s2').textContent
-    }));
-  } else if (netRole === 'client' && now - lastInputSent >= 45) {
-    lastInputSent = now;
-    mqttClient.publish(roomTopic + '/in', JSON.stringify({
-      jx: +(p2.joyX || 0).toFixed(2),
-      jy: +(p2.joyY || 0).toFixed(2),
-      blk: p2.blocking ? 1 : 0, atk: 0
-    }));
+    }), { qos: 0 });
+  } else if (netRole === 'client') {
+    const jx = +(Math.round((p2.joyX || 0) * 10) / 10).toFixed(1);
+    const jy = +(Math.round((p2.joyY || 0) * 10) / 10).toFixed(1);
+    const blk = p2.blocking ? 1 : 0;
+    const hash = `${jx}|${jy}|${blk}`;
+
+    if ((hash !== lastInHash && now - lastInputSent >= 40) || now - lastInputSent >= 200) {
+      lastInputSent = now;
+      lastInHash = hash;
+      mqttClient.publish(roomTopic + '/in', JSON.stringify({ jx, jy, blk, atk: 0 }), { qos: 0 });
+    }
   }
-}, 20);
+}, 25);
+
 
 // Кнопки стартового меню
 document.getElementById('btn-mode-local').onclick = () => {
@@ -1511,10 +1522,15 @@ document.getElementById('btn-client-join').onclick = () => {
         if (!netReady) { clearInterval(tmr); launchOnline('client'); }
         try {
           const st = JSON.parse(msg.toString());
-          p1.x = st.p1.rx * canvas.width; p1.y = st.p1.ry * canvas.height;
-          p1.hp = st.p1.hp; p1.facing = st.p1.f; p1.blocking = !!st.p1.b;
-          p2.x = st.p2.rx * canvas.width; p2.y = st.p2.ry * canvas.height;
-          p2.hp = st.p2.hp; p2.facing = st.p2.f; p2.blocking = !!st.p2.b;
+          const tx1 = st.p1.rx * canvas.width, ty1 = st.p1.ry * canvas.height;
+const tx2 = st.p2.rx * canvas.width, ty2 = st.p2.ry * canvas.height;
+p1.x = Math.abs(tx1 - p1.x) > 100 ? tx1 : p1.x + (tx1 - p1.x) * 0.55;
+p1.y = Math.abs(ty1 - p1.y) > 100 ? ty1 : p1.y + (ty1 - p1.y) * 0.55;
+p1.hp = st.p1.hp; p1.facing = st.p1.f; p1.blocking = !!st.p1.b;
+p2.x = Math.abs(tx2 - p2.x) > 100 ? tx2 : p2.x + (tx2 - p2.x) * 0.55;
+p2.y = Math.abs(ty2 - p2.y) > 100 ? ty2 : p2.y + (ty2 - p2.y) * 0.55;
+p2.hp = st.p2.hp; p2.facing = st.p2.f; p2.blocking = !!st.p2.b;
+
           document.getElementById('s1').textContent = st.s1;
           document.getElementById('s2').textContent = st.s2;
         } catch (e) {}
