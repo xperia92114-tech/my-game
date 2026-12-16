@@ -1207,11 +1207,18 @@ function draw() {
 function loop() {
   if (netRole !== 'client') {
     update();
+  } else {
+    if (p1.tx !== undefined) {
+      p1.x += (p1.tx - p1.x) * 0.25;
+      p1.y += (p1.ty - p1.y) * 0.25;
+      p2.x += (p2.tx - p2.x) * 0.25;
+      p2.y += (p2.ty - p2.y) * 0.25;
+    }
   }
   draw();
   requestAnimationFrame(loop);
-
 }
+
 
 // Мультитач джойстики
 function setupJoystick(baseId, knobId, playerGetter) {
@@ -1379,7 +1386,7 @@ function setNetStatus(t) {
 function connectMqtt(onOk) {
   if (mqttClient) { try { mqttClient.end(true); } catch (e) {} }
   setNetStatus('Подключение к серверу...');
-  const client = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
+  const client = mqtt.connect('wss://broker.hivemq.com:8884/mqtt', {
     clientId: 'sa_' + Math.random().toString(16).slice(2, 10),
     clean: true, connectTimeout: 7000
   });
@@ -1410,7 +1417,7 @@ setInterval(() => {
   if (!netReady || !mqttClient) return;
   const now = performance.now();
 
-  if (netRole === 'host' && now - lastStateSent >= 50) {
+  if (netRole === 'host' && now - lastStateSent >= 85) {
     lastStateSent = now;
     const pack = pl => ({
       rx: +(pl.x / canvas.width).toFixed(3),
@@ -1518,22 +1525,25 @@ document.getElementById('btn-client-join').onclick = () => {
       if (topic === roomTopic + '/go' && !netReady) {
         clearInterval(tmr);
         launchOnline('client');
-      } else if (topic === roomTopic + '/st') {
+                } else if (topic === roomTopic + '/st') {
         if (!netReady) { clearInterval(tmr); launchOnline('client'); }
         try {
           const st = JSON.parse(msg.toString());
-          const tx1 = st.p1.rx * canvas.width, ty1 = st.p1.ry * canvas.height;
-const tx2 = st.p2.rx * canvas.width, ty2 = st.p2.ry * canvas.height;
-p1.x = Math.abs(tx1 - p1.x) > 100 ? tx1 : p1.x + (tx1 - p1.x) * 0.55;
-p1.y = Math.abs(ty1 - p1.y) > 100 ? ty1 : p1.y + (ty1 - p1.y) * 0.55;
-p1.hp = st.p1.hp; p1.facing = st.p1.f; p1.blocking = !!st.p1.b;
-p2.x = Math.abs(tx2 - p2.x) > 100 ? tx2 : p2.x + (tx2 - p2.x) * 0.55;
-p2.y = Math.abs(ty2 - p2.y) > 100 ? ty2 : p2.y + (ty2 - p2.y) * 0.55;
-p2.hp = st.p2.hp; p2.facing = st.p2.f; p2.blocking = !!st.p2.b;
+          p1.tx = st.p1.rx * canvas.width;
+          p1.ty = st.p1.ry * canvas.height;
+          if (p1.x === undefined || Math.abs(p1.tx - p1.x) > 150) { p1.x = p1.tx; p1.y = p1.ty; }
+          p1.hp = st.p1.hp; p1.facing = st.p1.f; p1.blocking = !!st.p1.b;
+
+          p2.tx = st.p2.rx * canvas.width;
+          p2.ty = st.p2.ry * canvas.height;
+          if (p2.x === undefined || Math.abs(p2.tx - p2.x) > 150) { p2.x = p2.tx; p2.y = p2.ty; }
+          p2.hp = st.p2.hp; p2.facing = st.p2.f; p2.blocking = !!st.p2.b;
 
           document.getElementById('s1').textContent = st.s1;
           document.getElementById('s2').textContent = st.s2;
         } catch (e) {}
+      }
+
       }
     });
   });
