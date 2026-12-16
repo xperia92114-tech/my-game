@@ -87,11 +87,10 @@
     }
     .player-hud {
       width: 34%;
-      background: rgba(15, 23, 42, 0.78);
+      background: rgba(15, 23, 42, 0.85);
       border: 1px solid rgba(56, 189, 248, 0.35);
       border-radius: 12px;
       padding: 8px 12px;
-      backdrop-filter: blur(4px);
     }
     .player-hud.p2 {
       border-color: rgba(248, 113, 113, 0.35);
@@ -130,7 +129,7 @@
       pointer-events: auto;
     }
     #score-box {
-      background: rgba(15, 23, 42, 0.85);
+      background: rgba(15, 23, 42, 0.9);
       border: 1px solid rgba(148, 163, 184, 0.35);
       padding: 4px 16px;
       border-radius: 10px;
@@ -143,7 +142,7 @@
       gap: 6px;
     }
     .mini-btn {
-      background: rgba(30, 41, 59, 0.9);
+      background: rgba(30, 41, 59, 0.95);
       color: #e2e8f0;
       border: 1px solid rgba(148, 163, 184, 0.4);
       border-radius: 8px;
@@ -155,7 +154,7 @@
     .mini-btn.active {
       border-color: #a855f7;
       color: #e9d5ff;
-      background: rgba(88, 28, 135, 0.55);
+      background: rgba(88, 28, 135, 0.65);
     }
 
     /* Controls */
@@ -183,12 +182,10 @@
       height: 48px;
       border-radius: 50%;
       background: radial-gradient(circle at 30% 30%, #60a5fa, #1d4ed8);
-      box-shadow: 0 0 14px rgba(59, 130, 246, 0.7);
       transform: translate(0px, 0px);
     }
     .joy-knob.red {
       background: radial-gradient(circle at 30% 30%, #f87171, #b91c1c);
-      box-shadow: 0 0 14px rgba(239, 68, 68, 0.7);
     }
     .action-btn {
       position: absolute;
@@ -205,7 +202,6 @@
       justify-content: center;
       gap: 2px;
       pointer-events: auto;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.45);
     }
     .action-btn:active, .action-btn.pressed {
       transform: scale(0.92);
@@ -240,8 +236,7 @@
     .overlay-modal {
       position: fixed;
       inset: 0;
-      background: rgba(9, 13, 22, 0.88);
-      backdrop-filter: blur(6px);
+      background: rgba(9, 13, 22, 0.92);
       z-index: 100;
       display: flex;
       align-items: center;
@@ -256,7 +251,6 @@
       width: 100%;
       max-width: 440px;
       text-align: center;
-      box-shadow: 0 12px 40px rgba(0,0,0,0.65);
     }
     .modal-title {
       font-size: 22px;
@@ -285,7 +279,6 @@
       font-weight: 700;
       color: #fff;
       cursor: pointer;
-      transition: transform 0.1s;
     }
     .big-btn:active { transform: scale(0.97); }
     .btn-blue { background: linear-gradient(90deg, #0284c7, #2563eb); }
@@ -436,13 +429,66 @@
 
 <script>
 const canvas = document.getElementById('gameCanvas');
-const ctx = canvas.getContext('2d');
+const ctx = canvas.getContext('2d', { alpha: false });
 
 let W = window.innerWidth;
 let H = window.innerHeight;
+let dpr = 1;
+
+// Pre-rendered static background layer (grid + arena border) for 60 FPS on any phone
+const bgCanvas = document.createElement('canvas');
+const bgCtx = bgCanvas.getContext('2d', { alpha: false });
+
+function getArena() {
+  const marginX = Math.max(40, W * 0.14);
+  const topY = Math.max(66, H * 0.18);
+  const bottomY = H - Math.max(36, H * 0.12);
+  return { left: marginX, right: W - marginX, top: topY, bottom: bottomY };
+}
+
+function rebuildBackground() {
+  bgCanvas.width = W;
+  bgCanvas.height = H;
+  const a = getArena();
+
+  bgCtx.fillStyle = '#090d16';
+  bgCtx.fillRect(0, 0, W, H);
+
+  bgCtx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+  bgCtx.lineWidth = 1;
+  const step = 36;
+  bgCtx.beginPath();
+  for (let gx = a.left; gx <= a.right; gx += step) {
+    bgCtx.moveTo(gx, a.top);
+    bgCtx.lineTo(gx, a.bottom);
+  }
+  for (let gy = a.top; gy <= a.bottom; gy += step) {
+    bgCtx.moveTo(a.left, gy);
+    bgCtx.lineTo(a.right, gy);
+  }
+  bgCtx.stroke();
+
+  bgCtx.save();
+  bgCtx.setLineDash([6, 6]);
+  bgCtx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+  bgCtx.beginPath();
+  bgCtx.moveTo(W / 2, a.top);
+  bgCtx.lineTo(W / 2, a.bottom);
+  bgCtx.stroke();
+  bgCtx.restore();
+
+  bgCtx.strokeStyle = '#0ea5e9';
+  bgCtx.lineWidth = 3;
+  bgCtx.strokeRect(a.left, a.top, a.right - a.left, a.bottom - a.top);
+}
+
 function resize() {
-  W = canvas.width = window.innerWidth;
-  H = canvas.height = window.innerHeight;
+  W = window.innerWidth;
+  H = window.innerHeight;
+  // Cap pixel ratio to 1 for smooth 60fps performance on mid/low-end phones
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  rebuildBackground();
 }
 window.addEventListener('resize', resize);
 resize();
@@ -454,13 +500,6 @@ let score = [0, 0];
 let roundOver = false;
 let hitStop = 0;
 
-function getArena() {
-  const marginX = Math.max(40, W * 0.14);
-  const topY = Math.max(66, H * 0.18);
-  const bottomY = H - Math.max(36, H * 0.12);
-  return { left: marginX, right: W - marginX, top: topY, bottom: bottomY };
-}
-
 const inputs = {
   p1: { dx: 0, dy: 0, atk: false, atkJust: false, blk: false },
   p2: { dx: 0, dy: 0, atk: false, atkJust: false, blk: false }
@@ -471,6 +510,8 @@ function createPlayer(id, x, color, facing) {
     id,
     x,
     y: 200,
+    targetX: x,
+    targetY: 200,
     vx: 0,
     vy: 0,
     hp: 100,
@@ -510,8 +551,8 @@ function resetRound() {
   const a = getArena();
   p1 = createPlayer(1, a.left + (a.right - a.left) * 0.22, '#38bdf8', 1);
   p2 = createPlayer(2, a.left + (a.right - a.left) * 0.78, '#f87171', -1);
-  p1.y = a.bottom;
-  p2.y = a.bottom;
+  p1.y = p1.targetY = a.bottom;
+  p2.y = p2.targetY = a.bottom;
   orbs = [];
   particles = [];
   floatingTexts = [];
@@ -527,19 +568,19 @@ function fullReset() {
 }
 
 function addFloatingText(x, y, text, color) {
-  floatingTexts.push({ x, y, text, color, life: 55 });
+  floatingTexts.push({ x, y, text, color, life: 50 });
 }
 
-function spawnParticles(x, y, color, count = 12) {
+function spawnParticles(x, y, color, count = 10) {
   for (let i = 0; i < count; i++) {
     const ang = Math.random() * Math.PI * 2;
-    const spd = 2 + Math.random() * 5;
+    const spd = 2 + Math.random() * 4.5;
     particles.push({
       x, y,
       vx: Math.cos(ang) * spd,
       vy: Math.sin(ang) * spd - 1.5,
       color,
-      life: 25 + Math.random() * 15
+      life: 22 + Math.random() * 12
     });
   }
 }
@@ -619,13 +660,13 @@ function updatePlayer(pl, opp, inp, a) {
       if (opp.buffs.shield > 0) {
         opp.buffs.shield = 0;
         addFloatingText(opp.x, opp.y - 70, 'ЩИТ СБИТ!', '#60a5fa');
-        spawnParticles(opp.x, opp.y - 35, '#60a5fa', 14);
+        spawnParticles(opp.x, opp.y - 35, '#60a5fa', 12);
       } else if (opp.blocking) {
         const chip = Math.max(2, Math.round(dmg * 0.2));
         opp.hp = Math.max(0, opp.hp - chip);
         opp.vx = pl.facing * 6;
         addFloatingText(opp.x, opp.y - 68, `БЛОК -${chip}`, '#93c5fd');
-        spawnParticles(opp.x, opp.y - 35, '#93c5fd', 8);
+        spawnParticles(opp.x, opp.y - 35, '#93c5fd', 6);
       } else {
         opp.hp = Math.max(0, opp.hp - dmg);
         opp.hurtTimer = 10;
@@ -634,7 +675,7 @@ function updatePlayer(pl, opp, inp, a) {
         hitStop = 3;
         const tag = pl.comboStep > 1 ? `КОМБО x${pl.comboStep}! -${dmg}` : `-${dmg}`;
         addFloatingText(opp.x, opp.y - 70, tag, '#fbbf24');
-        spawnParticles(opp.x, opp.y - 35, opp.color, 16);
+        spawnParticles(opp.x, opp.y - 35, opp.color, 12);
       }
       updateHud();
     }
@@ -655,7 +696,7 @@ function updatePlayer(pl, opp, inp, a) {
         opp.hurtTimer = 8;
         opp.vx = Math.sign(b.vx) * 7;
         addFloatingText(opp.x, opp.y - 65, '-14', '#f59e0b');
-        spawnParticles(b.x, b.y, '#f59e0b', 10);
+        spawnParticles(b.x, b.y, '#f59e0b', 8);
         updateHud();
       }
       pl.bullets.splice(i, 1);
@@ -694,7 +735,7 @@ function updateOrbs(a) {
 
 function applyOrb(pl, o) {
   addFloatingText(pl.x, pl.y - 75, o.label, o.color);
-  spawnParticles(o.x, o.y, o.color, 14);
+  spawnParticles(o.x, o.y, o.color, 10);
   if (o.type === 'shield') pl.buffs.shield = 420;
   if (o.type === 'saber') pl.buffs.saber = 420;
   if (o.type === 'speed') pl.buffs.speed = 420;
@@ -736,7 +777,12 @@ function checkWin() {
   }
 }
 
+let lastHudKey = '';
 function updateHud() {
+  const key = `${p1.hp}|${p2.hp}|${score[0]}|${score[1]}`;
+  if (key === lastHudKey) return;
+  lastHudKey = key;
+
   document.getElementById('p1-hp-text').textContent = p1.hp;
   document.getElementById('p2-hp-text').textContent = p2.hp;
   document.getElementById('p1-hp-bar').style.width = p1.hp + '%';
@@ -745,7 +791,7 @@ function updateHud() {
   document.getElementById('s2').textContent = score[1];
 }
 
-// Rendering
+// Fast Canvas Rendering (No heavy shadowBlur per frame)
 function drawStickman(pl) {
   ctx.save();
   if (pl.buffs.invis > 0) {
@@ -756,15 +802,14 @@ function drawStickman(pl) {
   const y = pl.y;
   const mainColor = pl.hurtTimer > 0 ? '#ffffff' : pl.color;
 
-  ctx.shadowColor = mainColor;
-  ctx.shadowBlur = 14;
   ctx.strokeStyle = mainColor;
-  ctx.fillStyle = mainColor;
   ctx.lineCap = 'round';
   ctx.lineWidth = 6 * s;
 
-  const runPhase = Math.abs(pl.vx) > 0.4 ? Math.sin(Date.now() * 0.018) * 12 * s : 0;
+  const isMoving = Math.abs(pl.vx) > 0.4;
+  const runPhase = isMoving ? Math.sin(performance.now() * 0.018) * 12 * s : 0;
 
+  // Legs
   ctx.beginPath();
   ctx.moveTo(x, y - 26 * s);
   ctx.lineTo(x - 10 * s + runPhase, y);
@@ -772,22 +817,26 @@ function drawStickman(pl) {
   ctx.lineTo(x + 10 * s - runPhase, y);
   ctx.stroke();
 
+  // Torso
   ctx.beginPath();
   ctx.moveTo(x, y - 26 * s);
   ctx.lineTo(x, y - 50 * s);
   ctx.stroke();
 
+  // Head (Fast 3D look without creating gradient objects every frame)
   const headY = y - 60 * s;
   const headR = 10 * s;
-  const grad = ctx.createRadialGradient(x - 3 * s, headY - 3 * s, 2 * s, x, headY, headR);
-  grad.addColorStop(0, '#ffffff');
-  grad.addColorStop(0.35, mainColor);
-  grad.addColorStop(1, '#090d16');
-  ctx.fillStyle = grad;
+  ctx.fillStyle = mainColor;
   ctx.beginPath();
   ctx.arc(x, headY, headR, 0, Math.PI * 2);
   ctx.fill();
 
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.beginPath();
+  ctx.arc(x - 3 * s, headY - 3 * s, 3.2 * s, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Arms & Weapon
   const shoulderY = y - 46 * s;
   if (pl.blocking) {
     ctx.beginPath();
@@ -842,49 +891,20 @@ function drawStickman(pl) {
 }
 
 function drawScene() {
-  ctx.clearRect(0, 0, W, H);
-  const a = getArena();
+  // Blit pre-rendered static background in 1 GPU call
+  ctx.drawImage(bgCanvas, 0, 0);
 
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
-  ctx.lineWidth = 1;
-  const step = 36;
-  for (let gx = a.left; gx <= a.right; gx += step) {
-    ctx.beginPath(); ctx.moveTo(gx, a.top); ctx.lineTo(gx, a.bottom); ctx.stroke();
-  }
-  for (let gy = a.top; gy <= a.bottom; gy += step) {
-    ctx.beginPath(); ctx.moveTo(a.left, gy); ctx.lineTo(a.right, gy); ctx.stroke();
-  }
-
-  ctx.save();
-  ctx.setLineDash([6, 6]);
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
-  ctx.beginPath();
-  ctx.moveTo(W / 2, a.top);
-  ctx.lineTo(W / 2, a.bottom);
-  ctx.stroke();
-  ctx.restore();
-
-  ctx.save();
-  ctx.strokeStyle = '#0ea5e9';
-  ctx.shadowColor = '#0ea5e9';
-  ctx.shadowBlur = 12;
-  ctx.lineWidth = 3;
-  ctx.strokeRect(a.left, a.top, a.right - a.left, a.bottom - a.top);
-  ctx.restore();
-
+  // Orbs
   orbs.forEach(o => {
-    ctx.save();
-    ctx.shadowColor = o.color;
-    ctx.shadowBlur = 14;
-    const g = ctx.createRadialGradient(o.x - 4, o.y - 4, 2, o.x, o.y, o.r);
-    g.addColorStop(0, '#ffffff');
-    g.addColorStop(0.5, o.color);
-    g.addColorStop(1, '#0f172a');
-    ctx.fillStyle = g;
+    ctx.fillStyle = o.color;
     ctx.beginPath();
     ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
+
+    ctx.fillStyle = 'rgba(255,255,255,0.65)';
+    ctx.beginPath();
+    ctx.arc(o.x - o.r * 0.3, o.y - o.r * 0.3, o.r * 0.32, 0, Math.PI * 2);
+    ctx.fill();
   });
 
   drawStickman(p1);
@@ -903,26 +923,29 @@ function drawScene() {
     if (pt.life <= 0) particles.splice(i, 1);
   }
 
-  for (let i = floatingTexts.length - 1; i >= 0; i--) {
-    const ft = floatingTexts[i];
-    ft.y -= 0.9;
-    ft.life--;
-    ctx.save();
+  if (floatingTexts.length > 0) {
     ctx.font = 'bold 14px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillStyle = ft.color;
-    ctx.globalAlpha = Math.max(0, ft.life / 55);
-    ctx.fillText(ft.text, ft.x, ft.y);
-    ctx.restore();
-    if (ft.life <= 0) floatingTexts.splice(i, 1);
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y -= 0.9;
+      ft.life--;
+      ctx.fillStyle = ft.color;
+      ctx.globalAlpha = Math.max(0, ft.life / 50);
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.globalAlpha = 1;
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
   }
 }
 
-// MQTT WebSocket Relay Multiplayer (Works reliably over 3G/H+/4G mobile networks)
+// MQTT WebSocket Relay Multiplayer with Smooth Client Interpolation
 let mqttClient = null;
 let roomTopicBase = '';
 let netConnected = false;
 let lastNetSend = 0;
+let lastInputSend = 0;
+let lastSentInputHash = '';
 
 const BROKERS = [
   'wss://broker.emqx.io:8084/mqtt',
@@ -983,15 +1006,17 @@ function connectBroker(brokerIndex, onConnected) {
 function sendStateToClient() {
   if (!mqttClient || !netConnected) return;
   const now = performance.now();
-  if (now - lastNetSend < 33) return; // ~30 FPS network sync
+  // 22 packets/sec (~45ms) prevents queue buildup on slower mobile connections
+  if (now - lastNetSend < 45) return;
   lastNetSend = now;
 
   const a = getArena();
   const aw = a.right - a.left;
   const ah = a.bottom - a.top;
   const packPl = pl => ({
-    nx: +((pl.x - a.left) / aw).toFixed(4),
-    ny: +((pl.y - a.top) / ah).toFixed(4),
+    nx: +((pl.x - a.left) / aw).toFixed(3),
+    ny: +((pl.y - a.top) / ah).toFixed(3),
+    vx: +pl.vx.toFixed(1),
     hp: pl.hp,
     f: pl.facing,
     b: pl.blocking ? 1 : 0,
@@ -999,12 +1024,12 @@ function sendStateToClient() {
     ht: pl.hurtTimer,
     sc: pl.scale,
     bf: pl.buffs,
-    bl: pl.bullets.map(b => ({ nx: +((b.x - a.left) / aw).toFixed(4), ny: +((b.y - a.top) / ah).toFixed(4) }))
+    bl: pl.bullets.map(b => ({ nx: +((b.x - a.left) / aw).toFixed(3), ny: +((b.y - a.top) / ah).toFixed(3) }))
   });
   const payload = JSON.stringify({
     p1: packPl(p1),
     p2: packPl(p2),
-    orbs: orbs.map(o => ({ nx: +((o.x - a.left) / aw).toFixed(4), ny: +((o.y - a.top) / ah).toFixed(4), c: o.color, r: o.r })),
+    orbs: orbs.map(o => ({ nx: +((o.x - a.left) / aw).toFixed(3), ny: +((o.y - a.top) / ah).toFixed(3), c: o.color, r: o.r })),
     s: score,
     ro: roundOver ? 1 : 0
   });
@@ -1016,8 +1041,14 @@ function applyStateFromHost(data) {
   const aw = a.right - a.left;
   const ah = a.bottom - a.top;
   const unpackPl = (dst, src) => {
-    dst.x = a.left + src.nx * aw;
-    dst.y = a.top + src.ny * ah;
+    dst.targetX = a.left + src.nx * aw;
+    dst.targetY = a.top + src.ny * ah;
+    // Snap immediately if teleported / round reset
+    if (Math.hypot(dst.targetX - dst.x, dst.targetY - dst.y) > 120) {
+      dst.x = dst.targetX;
+      dst.y = dst.targetY;
+    }
+    dst.vx = src.vx || 0;
     dst.hp = src.hp;
     dst.facing = src.f;
     dst.blocking = !!src.b;
@@ -1080,17 +1111,33 @@ function loop() {
       if (gameMode === 'online-host') {
         sendStateToClient();
       }
-    } else if (gameMode === 'online-client' && mqttClient && netConnected) {
-      const now = performance.now();
-      if (now - lastNetSend >= 33 || inputs.p2.atkJust) {
-        lastNetSend = now;
-        mqttClient.publish(roomTopicBase + '/input', JSON.stringify({
-          dx: +inputs.p2.dx.toFixed(2),
-          dy: +inputs.p2.dy.toFixed(2),
-          blk: inputs.p2.blk ? 1 : 0,
-          atk: inputs.p2.atkJust ? 1 : 0
-        }), { qos: 0 });
-        inputs.p2.atkJust = false;
+    } else if (gameMode === 'online-client') {
+      // Smooth 60 FPS visual interpolation between network packets
+      p1.x += (p1.targetX - p1.x) * 0.42;
+      p1.y += (p1.targetY - p1.y) * 0.42;
+      p2.x += (p2.targetX - p2.x) * 0.42;
+      p2.y += (p2.targetY - p2.y) * 0.42;
+
+      if (mqttClient && netConnected) {
+        const now = performance.now();
+        const dxQ = +(Math.round(inputs.p2.dx * 10) / 10).toFixed(1);
+        const dyQ = +(Math.round(inputs.p2.dy * 10) / 10).toFixed(1);
+        const blkQ = inputs.p2.blk ? 1 : 0;
+        const atkQ = inputs.p2.atkJust ? 1 : 0;
+        const hash = `${dxQ}|${dyQ}|${blkQ}|${atkQ}`;
+
+        // Send only when input changes or every 150ms keepalive (prevents mobile network flooding)
+        if ((hash !== lastSentInputHash && now - lastInputSend >= 35) || atkQ === 1 || now - lastInputSend >= 150) {
+          lastInputSend = now;
+          lastSentInputHash = `${dxQ}|${dyQ}|${blkQ}|0`;
+          mqttClient.publish(roomTopicBase + '/input', JSON.stringify({
+            dx: dxQ,
+            dy: dyQ,
+            blk: blkQ,
+            atk: atkQ
+          }), { qos: 0 });
+          inputs.p2.atkJust = false;
+        }
       }
     }
     drawScene();
